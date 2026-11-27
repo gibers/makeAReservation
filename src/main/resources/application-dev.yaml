@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: makeAReservation
+
+logging:
+  level:
+    com.hackpicktable.makeAReservation: DEBUG
+
+clientpicktable:
+  next-establishment-url: http://localhost:8080/reservation/nextEstablishment
+  save-reservation-url: http://localhost:8080/reservation/saveResa

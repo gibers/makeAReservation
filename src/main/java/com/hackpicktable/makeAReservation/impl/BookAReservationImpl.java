@@ -1,0 +1,260 @@
+package com.hackpicktable.makeAReservation.impl;
+
+import java.text.Normalizer;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ThreadLocalRandom;
+
+import org.jspecify.annotations.NonNull;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
+import com.hackpicktable.makeAReservation.dtos.PreviousReservationDto;
+import com.hackpicktable.makeAReservation.dtos.ReservationRequestDto;
+import com.hackpicktable.makeAReservation.dtos.ReservationResponseDto;
+import com.hackpicktable.makeAReservation.dtos.ReservationResponseErrorDto;
+import com.hackpicktable.makeAReservation.dtos.ReservationToSaveDto;
+import com.hackpicktable.makeAReservation.impl.soloitem.NumberOfPeopleItem;
+import com.hackpicktable.makeAReservation.impl.soloitem.SelectStartTimeItem;
+import com.hackpicktable.makeAReservation.restclient.ClientPicktable;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Request;
+import com.microsoft.playwright.Response;
+
+import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+@Service
+@AllArgsConstructor
+@Slf4j
+public class BookAReservationImpl {
+	private static final String CALENDAR_BODY_XPATH =
+			"/html/body/div/div[2]/div/div[2]/form/div[2]/div[2]/div/div/table/tbody";
+
+	private final Page page;
+	private final RestClient restClient;
+	private final ClientPicktable clientPicktable;
+	private final ObjectMapper objectMapper;
+	private final NumberOfPeopleItem numberOfPeopleItem;
+	private final SelectStartTimeItem selectStartTimeItem;
+
+	private static final ScopedValue<ReservationDetails> ESTABLISHMENT_SLUG = ScopedValue.newInstance();
+
+	public void execute() {
+		PreviousReservationDto previousReservationDto = clientPicktable.getNextEstablishment();
+		log.debug("next establishment from the app clientpicktable, to book on: {}", previousReservationDto.slug());
+		page.navigate("https://piktable.ch/" + previousReservationDto.slug());
+
+		var reservationDetails = ReservationDetails.builder()
+				.slug(previousReservationDto.slug())
+				.firstName("Arnaud")
+				.lastName("Pastange")
+				.email(generateEmail("Arnaud", "Pastange"))
+				.publicIP(getPublicIpInScopedValue())
+				.listStartTime(previousReservationDto.listStartTime())
+				.build();
+
+		ScopedValue.where(ESTABLISHMENT_SLUG, reservationDetails).run(() -> {
+			try {
+				this.clickTomorrowInCalendar();
+			}
+			catch (JsonProcessingException e) {
+				throw new RuntimeException(e);
+			}
+			this.sendToClientPicktable();
+		});
+	}
+
+	private void sendToClientPicktable() {
+		ReservationDetails reservationDetails = ESTABLISHMENT_SLUG.get();
+		ReservationToSaveDto.ReservationToSaveDtoBuilder reservationToSaveDtoBuilder = ReservationToSaveDto.builder()
+				.firstName(reservationDetails.getReservationRequestDto().getCustomer().getFirstName())
+				.lastName(reservationDetails.getReservationRequestDto().getCustomer().getLastName())
+				.email(reservationDetails.getReservationRequestDto().getCustomer().getEmail())
+				.publicIP(reservationDetails.getPublicIP())
+				.httpStatus(reservationDetails.getReservationResponseDto().getHttpStatus())
+				.success(reservationDetails.getReservationResponseDto().getSuccess())
+				.establishmentId(reservationDetails.getReservationRequestDto().getEstablishmentId())
+				.dateReservation(reservationDetails.getReservationRequestDto().getReservation().getDate())
+				.startTime(reservationDetails.getReservationRequestDto().getReservation().getStartTime())
+				.numberOfGuests(reservationDetails.getReservationRequestDto().getReservation().getNumberOfPeople())
+				.errorMessage(reservationDetails.getReservationResponseDto().getErrorMessage())
+				;
+
+		if (reservationDetails.getReservationResponseDto().getReservation() != null) {
+			reservationToSaveDtoBuilder
+					.reservationId(reservationDetails.getReservationResponseDto().getReservation().getIdReservation());
+		}
+		if (reservationDetails.getReservationRequestDto().getReservation().getTableId() != null) {
+			reservationToSaveDtoBuilder.tischId(reservationDetails.getReservationRequestDto().getReservation().getTableId());
+		} else if (reservationDetails.getReservationRequestDto().getReservation().getCombinedTableId() != null) {
+			reservationToSaveDtoBuilder.tischId(reservationDetails.getReservationRequestDto().getReservation().getCombinedTableId());
+		}
+
+		this.clientPicktable.sendReservationToClientpicktable(reservationToSaveDtoBuilder.build());
+	}
+
+	private void clickTomorrowInCalendar() throws JsonProcessingException {
+		int dayOfMonth = LocalDate.now().plusDays(1).getDayOfMonth();
+		page.locator("xpath=" + CALENDAR_BODY_XPATH + "//button[normalize-space(.)='" + dayOfMonth
+						+ "' and not(@disabled)]")
+				.click();
+		clickButtonEnInterieur();
+	}
+
+	private void clickButtonEnInterieur() throws JsonProcessingException {
+		var indoorOption = page.locator("xpath=/html/body/div/div[2]/div/div[2]/form/div[3]/div/div[2]/label[1]");
+		if (indoorOption.count() > 0 && indoorOption.isVisible() && indoorOption.isEnabled()) {
+			indoorOption.click();
+		}
+		selectNumberOfPeopleHat();
+	}
+
+	private void selectNumberOfPeopleHat() throws JsonProcessingException {
+		if (ESTABLISHMENT_SLUG.get().getSlug().equalsIgnoreCase("citios")) {
+			this.numberOfPeopleItem.selectNumberOfPeople2(page);
+		} else {
+			this.numberOfPeopleItem.selectNumberOfPeople1(page);
+		}
+		selectStartTimeHat();
+	}
+
+	private void selectStartTimeHat() throws JsonProcessingException {
+		if (ESTABLISHMENT_SLUG.get().getSlug().equalsIgnoreCase("citios")) {
+			this.selectStartTimeItem.selectStartTime2(page);
+		} else {
+			this.selectStartTimeItem.selectStartTime1(page, ESTABLISHMENT_SLUG.get().getListStartTime());
+		}
+		fillCustomerData();
+	}
+
+	private void fillCustomerData() throws JsonProcessingException {
+		fillFirstName();
+		fillLastName();
+		fillEmail();
+		fillPhoneNumber();
+		if (List.of("chez-seb").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			ensureBookingOptionChecked();
+		}
+		waitForManualHumanVerification();
+		clickConfirmReservation();
+	}
+
+	private void fillFirstName() {
+		page.locator("xpath=//*[@id='firstName']").fill(ESTABLISHMENT_SLUG.get().getFirstName());
+	}
+
+	private void fillLastName() {
+		page.locator("xpath=//*[@id='lastName']").fill(ESTABLISHMENT_SLUG.get().getLastName());
+	}
+
+	private void fillEmail() {
+		page.locator("xpath=//*[@id='email']").fill(ESTABLISHMENT_SLUG.get().getEmail());
+	}
+
+	private void fillPhoneNumber() {
+		page.locator("xpath=//*[@id='phone']").fill(generateRandomPhoneNumber());
+	}
+
+	private String generateRandomPhoneNumber() {
+		ThreadLocalRandom random = ThreadLocalRandom.current();
+		return String.format(Locale.ROOT, "+41 76 %03d %02d %02d",
+				random.nextInt(1000), random.nextInt(100), random.nextInt(100));
+	}
+
+	private static @NonNull String generateEmail(String firstname, String lastname) {
+		String firstNameWithoutAccents = Normalizer.normalize(firstname, Normalizer.Form.NFD)
+				.replaceAll("\\p{M}", "");
+		String lastNameWithoutAccents = Normalizer.normalize(lastname, Normalizer.Form.NFD)
+				.replaceAll("\\p{M}", "");
+//		return firstNameWithoutAccents + '.' + lastNameWithoutAccents + "@gmail.com";
+		return firstNameWithoutAccents + '.' + lastNameWithoutAccents + "@outlook.com";
+	}
+
+	private void ensureBookingOptionChecked() {
+		var bookingOption = page.locator("xpath=//*[@id='book-8abc6d28-c42f-493c-9649-608e2ddaa495-1']");
+		if (!"true".equals(bookingOption.getAttribute("aria-checked"))) {
+			bookingOption.click();
+		}
+	}
+
+	private void waitForManualHumanVerification() {
+		page.pause();
+	}
+
+	private void clickConfirmReservation() throws JsonProcessingException {
+		Response response = page.waitForResponse(
+				candidate -> "https://jncefchkxwzhcyqqqatt.supabase.co/functions/v1/create-reservation"
+						.equals(candidate.url())
+						&& "POST".equals(candidate.request().method()),
+				() -> page.locator("xpath=//button[normalize-space(.)='Confirmer la réservation']").click());
+
+		Request request = response.request();
+		ReservationRequestDto reservationRequestDto = objectMapper.readValue(request.postData(), ReservationRequestDto.class);
+
+		//		reservationRequest
+
+		log.debug("POST request JSON: {}", reservationRequestDto);
+		log.debug("POST response status: {}", response.status());
+		log.debug("POST response body: {}", response.text());
+		try {
+			setReservationResponseInScopedValue(reservationRequestDto, response);
+		} catch (JsonProcessingException exception) {
+			throw new IllegalStateException("Could not deserialize reservation response JSON", exception);
+		}
+	}
+
+	private void setReservationResponseInScopedValue(ReservationRequestDto reservationRequestDto, Response response) throws JsonProcessingException {
+		ReservationResponseDto reservationResponseDto = null;
+		ReservationResponseErrorDto reservationResponseErrorDto = null;
+		try {
+			reservationResponseDto = objectMapper.readValue(response.text(), ReservationResponseDto.class);
+		} catch (UnrecognizedPropertyException exception) {
+			reservationResponseErrorDto = objectMapper.readValue(response.text(), ReservationResponseErrorDto.class);
+		}
+		reservationResponseDto = buildReservationResponseDto(reservationResponseDto, reservationResponseErrorDto, response);
+		log.debug("POST response body after transformation: {} {}", reservationResponseDto, reservationResponseErrorDto);
+
+		ESTABLISHMENT_SLUG.get().setReservationResponseDto(reservationResponseDto);
+		ESTABLISHMENT_SLUG.get().setReservationRequestDto(reservationRequestDto);
+	}
+
+	private ReservationResponseDto buildReservationResponseDto(ReservationResponseDto reservationResponseDto,
+			ReservationResponseErrorDto reservationResponseErrorDto, Response response) {
+		if (reservationResponseDto != null) {
+			if (reservationResponseDto.getReservation() == null) {
+				reservationResponseDto.setHttpStatus(400);
+				reservationResponseDto.setSuccess(false);
+			} else {
+				reservationResponseDto.setHttpStatus(response.status());
+			}
+			return reservationResponseDto;
+		}
+		return ReservationResponseDto.builder()
+				.httpStatus(response.status())
+				.success(false)
+				.errorMessage(reservationResponseErrorDto.getError())
+				.build();
+	}
+
+	private String getPublicIpInScopedValue() {
+		try {
+			String publicIp = restClient.get()
+					.uri("https://api.ipify.org")
+					.retrieve()
+					.body(String.class);
+			String publicIP = publicIp == null ? "indisponible" : publicIp.trim();
+			log.debug("Adresse IP publique de l'hôte Spring Boot: {}", publicIP);
+			return publicIP;
+		} catch (RestClientException exception) {
+			log.debug("Impossible de récupérer l'adresse IP publique de l'hôte Spring Boot", exception);
+		}
+		return "indisponible";
+	}
+
+}
