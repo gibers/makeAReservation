@@ -1,7 +1,6 @@
 package com.hackpicktable.makeAReservation.impl;
 
 import java.text.Normalizer;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
@@ -20,6 +19,7 @@ import com.hackpicktable.makeAReservation.dtos.ReservationResponseDto;
 import com.hackpicktable.makeAReservation.dtos.ReservationResponseErrorDto;
 import com.hackpicktable.makeAReservation.dtos.ReservationToSaveDto;
 import com.hackpicktable.makeAReservation.impl.soloitem.NumberOfPeopleItem;
+import com.hackpicktable.makeAReservation.impl.soloitem.SelectDateInCalendarItem;
 import com.hackpicktable.makeAReservation.impl.soloitem.SelectStartTimeItem;
 import com.hackpicktable.makeAReservation.restclient.ClientPicktable;
 import com.microsoft.playwright.Page;
@@ -33,8 +33,6 @@ import lombok.extern.slf4j.Slf4j;
 @AllArgsConstructor
 @Slf4j
 public class BookAReservationImpl {
-	private static final String CALENDAR_BODY_XPATH =
-			"/html/body/div/div[2]/div/div[2]/form/div[2]/div[2]/div/div/table/tbody";
 
 	private final Page page;
 	private final RestClient restClient;
@@ -42,6 +40,7 @@ public class BookAReservationImpl {
 	private final ObjectMapper objectMapper;
 	private final NumberOfPeopleItem numberOfPeopleItem;
 	private final SelectStartTimeItem selectStartTimeItem;
+	private final SelectDateInCalendarItem selectDateInCalendarItem;
 
 	private static final ScopedValue<ReservationDetails> ESTABLISHMENT_SLUG = ScopedValue.newInstance();
 
@@ -52,22 +51,66 @@ public class BookAReservationImpl {
 
 		var reservationDetails = ReservationDetails.builder()
 				.slug(previousReservationDto.slug())
-				.firstName("Arnaud")
-				.lastName("Pastange")
-				.email(generateEmail("Arnaud", "Pastange"))
+				.firstName("Fabrice")
+				.lastName("Lopez")
+				.email(generateEmail("Fabrice", "Lopez"))
 				.publicIP(getPublicIpInScopedValue())
 				.listStartTime(previousReservationDto.listStartTime())
 				.build();
 
-		ScopedValue.where(ESTABLISHMENT_SLUG, reservationDetails).run(() -> {
-			try {
-				this.clickTomorrowInCalendar();
+		ScopedValue.where(ESTABLISHMENT_SLUG, reservationDetails).run(this::fillFormAndSaveResult);
+	}
+
+	private void fillFormAndSaveResult() {
+		try {
+			if (List.of("citios", "chez-seb").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+				fillTheForm1();
+			} else if (List.of("dalpazzo").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+				fillTheForm2();
+			} else if (List.of("hotel-cailler").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+				fillTheForm3();
+			} else {
+				fillTheForm1();
 			}
-			catch (JsonProcessingException e) {
-				throw new RuntimeException(e);
-			}
-			this.sendToClientPicktable();
-		});
+		}
+		catch (JsonProcessingException e) {
+			throw new RuntimeException(e);
+		}
+		this.sendToClientPicktable();
+	}
+
+	private void fillTheForm1() throws JsonProcessingException {
+		selectDateInCalendarHat();
+		clickButtonEnInterieur();
+		selectNumberOfPeopleHat();
+		selectStartTimeHat();
+		fillCustomerData();
+		waitForManualHumanVerification();
+		clickConfirmReservation();
+	}
+
+	private void fillTheForm2() throws JsonProcessingException {
+		selectNumberOfPeopleHat();
+		selectDateInCalendarHat();
+		selectStartTimeHat();
+		fillCustomerData();
+		waitForManualHumanVerification();
+		clickConfirmReservation();
+	}
+
+	private void fillTheForm3() throws JsonProcessingException {
+		selectZones();
+		selectNumberOfPeopleHat();
+		selectDateInCalendarHat();
+		selectStartTimeHat();
+		fillCustomerData();
+		waitForManualHumanVerification();
+		clickConfirmReservation();
+	}
+
+	private void selectZones() {
+		page.locator("xpath=/html/body/div/div[2]/div/div[2]/form/div[2]/div[1]/div/div[2]/button[1]")
+				.click();
 	}
 
 	private void sendToClientPicktable() {
@@ -99,41 +142,42 @@ public class BookAReservationImpl {
 		this.clientPicktable.sendReservationToClientpicktable(reservationToSaveDtoBuilder.build());
 	}
 
-	private void clickTomorrowInCalendar() throws JsonProcessingException {
-		int dayOfMonth = LocalDate.now().plusDays(1).getDayOfMonth();
-		page.locator("xpath=" + CALENDAR_BODY_XPATH + "//button[normalize-space(.)='" + dayOfMonth
-						+ "' and not(@disabled)]")
-				.click();
-		clickButtonEnInterieur();
+	private void selectDateInCalendarHat() {
+		if (List.of("citios", "chez-seb").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			this.selectDateInCalendarItem.selectDateInCalendar1();
+		} else if (List.of("dalpazzo", "hotel-cailler").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			this.selectDateInCalendarItem.selectDateInCalendar2();
+		}
 	}
 
-	private void clickButtonEnInterieur() throws JsonProcessingException {
+	private void clickButtonEnInterieur() {
 		var indoorOption = page.locator("xpath=/html/body/div/div[2]/div/div[2]/form/div[3]/div/div[2]/label[1]");
 		if (indoorOption.count() > 0 && indoorOption.isVisible() && indoorOption.isEnabled()) {
 			indoorOption.click();
 		}
-		selectNumberOfPeopleHat();
 	}
 
-	private void selectNumberOfPeopleHat() throws JsonProcessingException {
-		if (ESTABLISHMENT_SLUG.get().getSlug().equalsIgnoreCase("citios")) {
-			this.numberOfPeopleItem.selectNumberOfPeople2(page);
+	private void selectNumberOfPeopleHat() {
+		if (List.of("citios").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			this.numberOfPeopleItem.selectNumberOfPeople2();
+		} else if (List.of("dalpazzo").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			this.numberOfPeopleItem.selectNumberOfPeople3();
+		} else if (List.of("hotel-cailler").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			this.numberOfPeopleItem.selectNumberOfPeople4();
 		} else {
-			this.numberOfPeopleItem.selectNumberOfPeople1(page);
+			this.numberOfPeopleItem.selectNumberOfPeople1();
 		}
-		selectStartTimeHat();
 	}
 
-	private void selectStartTimeHat() throws JsonProcessingException {
-		if (ESTABLISHMENT_SLUG.get().getSlug().equalsIgnoreCase("citios")) {
-			this.selectStartTimeItem.selectStartTime2(page);
+	private void selectStartTimeHat() {
+		if (List.of("citios").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			this.selectStartTimeItem.selectStartTime2();
 		} else {
-			this.selectStartTimeItem.selectStartTime1(page, ESTABLISHMENT_SLUG.get().getListStartTime());
+			this.selectStartTimeItem.selectStartTime1(ESTABLISHMENT_SLUG.get().getListStartTime());
 		}
-		fillCustomerData();
 	}
 
-	private void fillCustomerData() throws JsonProcessingException {
+	private void fillCustomerData() {
 		fillFirstName();
 		fillLastName();
 		fillEmail();
@@ -141,8 +185,6 @@ public class BookAReservationImpl {
 		if (List.of("chez-seb").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			ensureBookingOptionChecked();
 		}
-		waitForManualHumanVerification();
-		clickConfirmReservation();
 	}
 
 	private void fillFirstName() {
@@ -196,8 +238,6 @@ public class BookAReservationImpl {
 
 		Request request = response.request();
 		ReservationRequestDto reservationRequestDto = objectMapper.readValue(request.postData(), ReservationRequestDto.class);
-
-		//		reservationRequest
 
 		log.debug("POST request JSON: {}", reservationRequestDto);
 		log.debug("POST response status: {}", response.status());

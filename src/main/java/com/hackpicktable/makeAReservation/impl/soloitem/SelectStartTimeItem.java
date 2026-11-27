@@ -8,13 +8,17 @@ import org.springframework.stereotype.Component;
 
 import com.microsoft.playwright.Page;
 
+import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Component
+@AllArgsConstructor
 @Slf4j
 public class SelectStartTimeItem {
 
-	public void selectStartTime1(Page page, List<LocalTime> listStartTime) {
+	private final Page page;
+
+	public void selectStartTime1(List<LocalTime> listStartTime) {
 		if (listStartTime == null || listStartTime.isEmpty()) {
 			throw new IllegalStateException("No preferred reservation times were provided.");
 		}
@@ -35,7 +39,7 @@ public class SelectStartTimeItem {
 		}
 	}
 
-	public void selectStartTime2(Page page) {
+	public void selectStartTime2() {
 		page.locator("xpath=/html/body/div/div[2]/div/div[2]/form/div[3]/div[2]/div[2]")
 				.click();
 	}

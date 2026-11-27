@@ -95,6 +95,9 @@ public class ReservationRequestDto {
 		@JsonProperty("terracePreference")
 		private String terracePreference;
 
+		@JsonProperty("zonePreference")
+		private List<UUID> zonePreference;
+
 		@JsonProperty("customAnswers")
 		private CustomAnswers customAnswers;
 	}
