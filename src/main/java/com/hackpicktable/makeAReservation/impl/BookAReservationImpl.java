@@ -63,12 +63,14 @@ public class BookAReservationImpl {
 
 	private void fillFormAndSaveResult() {
 		try {
-			if (List.of("citios", "chez-seb").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			if (List.of("citios", "chez-seb", "le-self").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 				fillTheForm1();
-			} else if (List.of("dalpazzo").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			} else if (List.of("dalpazzo", "poste-ropraz").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 				fillTheForm2();
 			} else if (List.of("hotel-cailler").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 				fillTheForm3();
+			} else if (List.of("leterminus").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+				fillTheForm4();
 			} else {
 				fillTheForm1();
 			}
@@ -79,6 +81,7 @@ public class BookAReservationImpl {
 		this.sendToClientPicktable();
 	}
 
+//	poste-ropraz
 	private void fillTheForm1() throws JsonProcessingException {
 		selectDateInCalendarHat();
 		clickButtonEnInterieur();
@@ -99,7 +102,7 @@ public class BookAReservationImpl {
 	}
 
 	private void fillTheForm3() throws JsonProcessingException {
-		selectZones();
+		selectZonesHat();
 		selectNumberOfPeopleHat();
 		selectDateInCalendarHat();
 		selectStartTimeHat();
@@ -108,9 +111,31 @@ public class BookAReservationImpl {
 		clickConfirmReservation();
 	}
 
-	private void selectZones() {
-		page.locator("xpath=/html/body/div/div[2]/div/div[2]/form/div[2]/div[1]/div/div[2]/button[1]")
+	private void fillTheForm4() throws JsonProcessingException {
+		selectEnInterieurOrEnTerrasse();
+		selectZonesHat();
+		selectNumberOfPeopleHat();
+		selectDateInCalendarHat();
+		selectStartTimeHat();
+		fillCustomerData();
+		waitForManualHumanVerification();
+		clickConfirmReservation();
+	}
+
+	private void selectEnInterieurOrEnTerrasse() {
+		page.locator("xpath=/html/body/div/div[2]/div/div[2]/form/div[2]/div[1]/div/div[2]/label[1]")
 				.click();
+	}
+
+	private void selectZonesHat() {
+		if (List.of("leterminus").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			page.locator("xpath=/html/body/div/div[2]/div/div[2]/form/div[2]/div[2]/div/div[2]/button[2]")
+					.click();
+		} else {
+			page.locator("xpath=/html/body/div/div[2]/div/div[2]/form/div[2]/div[1]/div/div[2]/button[1]")
+					.click();
+		}
+
 	}
 
 	private void sendToClientPicktable() {
@@ -143,9 +168,9 @@ public class BookAReservationImpl {
 	}
 
 	private void selectDateInCalendarHat() {
-		if (List.of("citios", "chez-seb").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+		if (List.of("citios", "chez-seb", "le-self", "ponte-vecchio").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			this.selectDateInCalendarItem.selectDateInCalendar1();
-		} else if (List.of("dalpazzo", "hotel-cailler").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+		} else if (List.of("dalpazzo", "hotel-cailler", "leterminus", "poste-ropraz").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			this.selectDateInCalendarItem.selectDateInCalendar2();
 		}
 	}
@@ -158,12 +183,16 @@ public class BookAReservationImpl {
 	}
 
 	private void selectNumberOfPeopleHat() {
-		if (List.of("citios").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+		if (List.of("citios", "le-self").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			this.numberOfPeopleItem.selectNumberOfPeople2();
-		} else if (List.of("dalpazzo").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+		} else if (List.of("dalpazzo", "poste-ropraz").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			this.numberOfPeopleItem.selectNumberOfPeople3();
 		} else if (List.of("hotel-cailler").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			this.numberOfPeopleItem.selectNumberOfPeople4();
+		} else if (List.of("leterminus").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			this.numberOfPeopleItem.selectNumberOfPeople5();
+		} else if (List.of("ponte-vecchio").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			this.numberOfPeopleItem.selectNumberOfPeople6();
 		} else {
 			this.numberOfPeopleItem.selectNumberOfPeople1();
 		}
@@ -172,6 +201,8 @@ public class BookAReservationImpl {
 	private void selectStartTimeHat() {
 		if (List.of("citios").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			this.selectStartTimeItem.selectStartTime2();
+		} else if (List.of("le-self").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			this.selectStartTimeItem.selectStartTime3();
 		} else {
 			this.selectStartTimeItem.selectStartTime1(ESTABLISHMENT_SLUG.get().getListStartTime());
 		}
