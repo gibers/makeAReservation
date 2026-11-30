@@ -9,3 +9,4 @@ logging:
 clientpicktable:
   next-establishment-url: http://localhost:8080/reservation/nextEstablishment
   save-reservation-url: http://localhost:8080/reservation/saveResa
+  list-start-time-url: http://localhost:8080/reservation/listStartTime/{establishmentName}/{date}

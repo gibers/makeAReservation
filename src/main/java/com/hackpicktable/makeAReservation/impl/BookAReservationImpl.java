@@ -1,11 +1,14 @@
 package com.hackpicktable.makeAReservation.impl;
 
 import java.text.Normalizer;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
 
 import org.jspecify.annotations.NonNull;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -40,7 +43,7 @@ public class BookAReservationImpl {
 	private final ObjectMapper objectMapper;
 	private final NumberOfPeopleItem numberOfPeopleItem;
 	private final SelectStartTimeItem selectStartTimeItem;
-	private final SelectDateInCalendarItem selectDateInCalendarItem;
+	private final ObjectProvider<SelectDateInCalendarItem> selectDateInCalendarItemProvider;
 
 	private static final ScopedValue<ReservationDetails> ESTABLISHMENT_SLUG = ScopedValue.newInstance();
 
@@ -51,9 +54,9 @@ public class BookAReservationImpl {
 
 		var reservationDetails = ReservationDetails.builder()
 				.slug(previousReservationDto.slug())
-				.firstName("Fabrice")
-				.lastName("Lopez")
-				.email(generateEmail("Fabrice", "Lopez"))
+				.firstName("Jacques")
+				.lastName("Gonzales")
+				.email(generateEmail("Jacques", "Gonzales"))
 				.publicIP(getPublicIpInScopedValue())
 				.listStartTime(previousReservationDto.listStartTime())
 				.build();
@@ -63,14 +66,16 @@ public class BookAReservationImpl {
 
 	private void fillFormAndSaveResult() {
 		try {
-			if (List.of("citios", "chez-seb", "le-self").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			if (List.of("citios", "chez-seb", "le-self", "vally", "vignier").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 				fillTheForm1();
-			} else if (List.of("dalpazzo", "poste-ropraz").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			} else if (List.of("dalpazzo", "poste-ropraz", "zao-cafe").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 				fillTheForm2();
-			} else if (List.of("hotel-cailler").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			} else if (List.of("hotel-cailler", "restoswiss").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 				fillTheForm3();
 			} else if (List.of("leterminus").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 				fillTheForm4();
+			} else if (List.of("the-barista-lab").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+				fillTheForm5();
 			} else {
 				fillTheForm1();
 			}
@@ -81,7 +86,6 @@ public class BookAReservationImpl {
 		this.sendToClientPicktable();
 	}
 
-//	poste-ropraz
 	private void fillTheForm1() throws JsonProcessingException {
 		selectDateInCalendarHat();
 		clickButtonEnInterieur();
@@ -114,6 +118,16 @@ public class BookAReservationImpl {
 	private void fillTheForm4() throws JsonProcessingException {
 		selectEnInterieurOrEnTerrasse();
 		selectZonesHat();
+		selectNumberOfPeopleHat();
+		selectDateInCalendarHat();
+		selectStartTimeHat();
+		fillCustomerData();
+		waitForManualHumanVerification();
+		clickConfirmReservation();
+	}
+
+	private void fillTheForm5() throws JsonProcessingException {
+		selectEnInterieurOrEnTerrasse();
 		selectNumberOfPeopleHat();
 		selectDateInCalendarHat();
 		selectStartTimeHat();
@@ -168,11 +182,30 @@ public class BookAReservationImpl {
 	}
 
 	private void selectDateInCalendarHat() {
-		if (List.of("citios", "chez-seb", "le-self", "ponte-vecchio").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
-			this.selectDateInCalendarItem.selectDateInCalendar1();
-		} else if (List.of("dalpazzo", "hotel-cailler", "leterminus", "poste-ropraz").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
-			this.selectDateInCalendarItem.selectDateInCalendar2();
+		SelectDateInCalendarItem selectDateInCalendarItem = this.selectDateInCalendarItemProvider.getObject();
+		if (List.of("citios", "chez-seb", "le-self", "ponte-vecchio", "vally", "vignier").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			selectDateInCalendarItem.selectDateInCalendar1();
+		} else if (List.of("dalpazzo", "hotel-cailler", "leterminus", "poste-ropraz", "restoswiss", "the-barista-lab", "zao-cafe")
+				.contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			selectDateInCalendarItem.selectDateInCalendar2();
 		}
+		checkAvailableTableForThatDate();
+		modifyListStartTimeInScopedValue(selectDateInCalendarItem.getDateReservation());
+	}
+
+	private void checkAvailableTableForThatDate() {
+		var availabilityMessage = page.locator("xpath=/html/body/div/div[2]/div/div[2]/form/div[3]/div[1]/div/div");
+		var noAvailabilityMessage = availabilityMessage.count() > 0
+				&& availabilityMessage.innerText().contains("Désolé, aucune table n'est disponible pour cette date");
+		if (noAvailabilityMessage) {
+			throw new RuntimeException("No available table for that date");
+		}
+	}
+
+	private void modifyListStartTimeInScopedValue(LocalDate dateReservation) {
+		assert dateReservation != null;
+		List<LocalTime> listStartTime = this.clientPicktable.getListStartTime(ESTABLISHMENT_SLUG.get().getSlug(), dateReservation);
+		ESTABLISHMENT_SLUG.get().setListStartTime(listStartTime);
 	}
 
 	private void clickButtonEnInterieur() {
@@ -185,13 +218,13 @@ public class BookAReservationImpl {
 	private void selectNumberOfPeopleHat() {
 		if (List.of("citios", "le-self").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			this.numberOfPeopleItem.selectNumberOfPeople2();
-		} else if (List.of("dalpazzo", "poste-ropraz").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+		} else if (List.of("dalpazzo", "poste-ropraz", "zao-cafe").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			this.numberOfPeopleItem.selectNumberOfPeople3();
-		} else if (List.of("hotel-cailler").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+		} else if (List.of("hotel-cailler", "restoswiss", "the-barista-lab").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			this.numberOfPeopleItem.selectNumberOfPeople4();
 		} else if (List.of("leterminus").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			this.numberOfPeopleItem.selectNumberOfPeople5();
-		} else if (List.of("ponte-vecchio").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+		} else if (List.of("ponte-vecchio", "vally").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			this.numberOfPeopleItem.selectNumberOfPeople6();
 		} else {
 			this.numberOfPeopleItem.selectNumberOfPeople1();
@@ -245,7 +278,7 @@ public class BookAReservationImpl {
 				.replaceAll("\\p{M}", "");
 		String lastNameWithoutAccents = Normalizer.normalize(lastname, Normalizer.Form.NFD)
 				.replaceAll("\\p{M}", "");
-//		return firstNameWithoutAccents + '.' + lastNameWithoutAccents + "@gmail.com";
+		//		return firstNameWithoutAccents + '.' + lastNameWithoutAccents + "@gmail.com";
 		return firstNameWithoutAccents + '.' + lastNameWithoutAccents + "@outlook.com";
 	}
 
