@@ -4,11 +4,13 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
-import org.springframework.core.ParameterizedTypeReference;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import com.hackpicktable.makeAReservation.dtos.LastUsedFirstAndLastNameDto;
 import com.hackpicktable.makeAReservation.dtos.PreviousReservationDto;
 import com.hackpicktable.makeAReservation.dtos.ReservationToSaveDto;
 
@@ -18,15 +20,18 @@ public class ClientPicktable {
 	private final String nextEstablishmentUrl;
 	private final String saveReservationUrl;
 	private final String listStartTimeUrl;
+	private final String lastUsedFirstLastNameUrl;
 
 	public ClientPicktable(RestClient.Builder restClientBuilder,
 			@Value("${clientpicktable.next-establishment-url}") String nextEstablishmentUrl,
 			@Value("${clientpicktable.save-reservation-url}") String saveReservationUrl,
-			@Value("${clientpicktable.list-start-time-url}") String listStartTimeUrl) {
+			@Value("${clientpicktable.list-start-time-url}") String listStartTimeUrl,
+			@Value("${clientpicktable.last-used-first-last-name-url}") String lastUsedFirstLastNameUrl) {
 		this.restClient = restClientBuilder.build();
 		this.nextEstablishmentUrl = nextEstablishmentUrl;
 		this.saveReservationUrl = saveReservationUrl;
 		this.listStartTimeUrl = listStartTimeUrl;
+		this.lastUsedFirstLastNameUrl = lastUsedFirstLastNameUrl;
 	}
 
 	public PreviousReservationDto getNextEstablishment() {
@@ -49,6 +54,13 @@ public class ClientPicktable {
 				.uri(listStartTimeUrl, establishmentName, date)
 				.retrieve()
 				.body(new ParameterizedTypeReference<>() {});
+	}
+
+	public @Nullable LastUsedFirstAndLastNameDto getLastUsedFirstLastName() {
+		return restClient.get()
+				.uri(lastUsedFirstLastNameUrl)
+				.retrieve()
+				.body(LastUsedFirstAndLastNameDto.class);
 	}
 
 }

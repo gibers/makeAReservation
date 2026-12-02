@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.WaitForSelectorState;
 
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,8 @@ public class SelectDateInCalendarItem {
 
 	public void selectDateInCalendar1() {
 		String xpathRef = "/html/body/div/div[2]/div/div[2]/form/div[2]/div[2]/div/div/table/tbody";
+		page.locator("xpath=" + xpathRef)
+				.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED).setTimeout(1000));
 		commonLogic(xpathRef);
 	}
 

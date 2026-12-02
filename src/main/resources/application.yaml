@@ -3,4 +3,4 @@ spring:
     name: makeAReservation
 
 server:
-  port: 8081
+  port: ${SERVER_PORT}

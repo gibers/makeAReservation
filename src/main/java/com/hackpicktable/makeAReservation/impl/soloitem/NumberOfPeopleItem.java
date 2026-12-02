@@ -97,4 +97,16 @@ public class NumberOfPeopleItem {
 		throw new IllegalStateException("No available party-size button found in the expected order.");
 	}
 
+	public void selectNumberOfPeople7() {
+		for (Integer capacity : listCapacityOrder) {
+			var button = page.locator("xpath=/html/body/div/div[2]/div/div[2]/form/div[5]/div[1]/div/div/button["
+					+ capacity + "]");
+			if (button.count() > 0 && button.isEnabled()) {
+				button.first().click();
+				return;
+			}
+		}
+		throw new IllegalStateException("No available party-size button found in the expected order.");
+	}
+
 }

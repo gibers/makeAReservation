@@ -1,13 +1,11 @@
 package com.hackpicktable.makeAReservation.impl;
 
-import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
 
-import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
@@ -16,6 +14,7 @@ import org.springframework.web.client.RestClientException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
+import com.hackpicktable.makeAReservation.dtos.LastUsedFirstAndLastNameDto;
 import com.hackpicktable.makeAReservation.dtos.PreviousReservationDto;
 import com.hackpicktable.makeAReservation.dtos.ReservationRequestDto;
 import com.hackpicktable.makeAReservation.dtos.ReservationResponseDto;
@@ -25,9 +24,11 @@ import com.hackpicktable.makeAReservation.impl.soloitem.NumberOfPeopleItem;
 import com.hackpicktable.makeAReservation.impl.soloitem.SelectDateInCalendarItem;
 import com.hackpicktable.makeAReservation.impl.soloitem.SelectStartTimeItem;
 import com.hackpicktable.makeAReservation.restclient.ClientPicktable;
+import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Request;
 import com.microsoft.playwright.Response;
+import com.microsoft.playwright.options.WaitForSelectorState;
 
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -52,29 +53,32 @@ public class BookAReservationImpl {
 		log.debug("next establishment from the app clientpicktable, to book on: {}", previousReservationDto.slug());
 		page.navigate("https://piktable.ch/" + previousReservationDto.slug());
 
+		LastUsedFirstAndLastNameDto prenomNom = this.clientPicktable.getLastUsedFirstLastName();
 		var reservationDetails = ReservationDetails.builder()
 				.slug(previousReservationDto.slug())
-				.firstName("Jacques")
-				.lastName("Gonzales")
-				.email(generateEmail("Jacques", "Gonzales"))
+				.firstName(prenomNom.firstName())
+				.lastName(prenomNom.lastName())
+				.email(prenomNom.email())
 				.publicIP(getPublicIpInScopedValue())
 				.listStartTime(previousReservationDto.listStartTime())
 				.build();
-
 		ScopedValue.where(ESTABLISHMENT_SLUG, reservationDetails).run(this::fillFormAndSaveResult);
 	}
 
 	private void fillFormAndSaveResult() {
+		page.locator("xpath=/html/body/div/div[2]/div/div[2]/form")
+				.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED).setTimeout(1000));
 		try {
-			if (List.of("citios", "chez-seb", "le-self", "vally", "vignier").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			if (List.of("citios", "chez-seb", "le-self", "vally", "vignier", "le-comptoir-de-valerie")
+					.contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 				fillTheForm1();
-			} else if (List.of("dalpazzo", "poste-ropraz", "zao-cafe").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			} else if (List.of("dalpazzo", "poste-ropraz", "zao-cafe", "le-pont-de-brent").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 				fillTheForm2();
 			} else if (List.of("hotel-cailler", "restoswiss").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 				fillTheForm3();
 			} else if (List.of("leterminus").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 				fillTheForm4();
-			} else if (List.of("the-barista-lab").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			} else if (List.of("the-barista-lab", "la-tour-lutry").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 				fillTheForm5();
 			} else {
 				fillTheForm1();
@@ -99,8 +103,10 @@ public class BookAReservationImpl {
 	private void fillTheForm2() throws JsonProcessingException {
 		selectNumberOfPeopleHat();
 		selectDateInCalendarHat();
+		selectLuCetteNoteEtAccepte();
 		selectStartTimeHat();
 		fillCustomerData();
+		selectQuelMenuVoulezVous();
 		waitForManualHumanVerification();
 		clickConfirmReservation();
 	}
@@ -134,6 +140,18 @@ public class BookAReservationImpl {
 		fillCustomerData();
 		waitForManualHumanVerification();
 		clickConfirmReservation();
+	}
+
+	private void selectLuCetteNoteEtAccepte() {
+		if (List.of("le-pont-de-brent").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			page.locator("xpath=//*[@id='book-ack-843bd5ca-faab-47c6-8f0a-57a049d87da5']").click();
+		}
+	}
+
+	private void selectQuelMenuVoulezVous() {
+		if (List.of("le-pont-de-brent").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			page.locator("xpath=//*[@id='book-27f374c9-61ee-41d6-a0cc-0ab4378583da-0']").click();
+		}
 	}
 
 	private void selectEnInterieurOrEnTerrasse() {
@@ -183,9 +201,11 @@ public class BookAReservationImpl {
 
 	private void selectDateInCalendarHat() {
 		SelectDateInCalendarItem selectDateInCalendarItem = this.selectDateInCalendarItemProvider.getObject();
-		if (List.of("citios", "chez-seb", "le-self", "ponte-vecchio", "vally", "vignier").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+		if (List.of("citios", "chez-seb", "le-self", "ponte-vecchio", "vally", "vignier", "le-comptoir-de-valerie")
+				.contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			selectDateInCalendarItem.selectDateInCalendar1();
-		} else if (List.of("dalpazzo", "hotel-cailler", "leterminus", "poste-ropraz", "restoswiss", "the-barista-lab", "zao-cafe")
+		} else if (List.of("dalpazzo", "hotel-cailler", "leterminus", "poste-ropraz", "restoswiss", "the-barista-lab", "zao-cafe", "la-tour"
+						+ "-lutry", "le-pont-de-brent")
 				.contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			selectDateInCalendarItem.selectDateInCalendar2();
 		}
@@ -218,14 +238,16 @@ public class BookAReservationImpl {
 	private void selectNumberOfPeopleHat() {
 		if (List.of("citios", "le-self").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			this.numberOfPeopleItem.selectNumberOfPeople2();
-		} else if (List.of("dalpazzo", "poste-ropraz", "zao-cafe").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+		} else if (List.of("dalpazzo", "poste-ropraz", "zao-cafe", "le-pont-de-brent").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			this.numberOfPeopleItem.selectNumberOfPeople3();
-		} else if (List.of("hotel-cailler", "restoswiss", "the-barista-lab").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+		} else if (List.of("hotel-cailler", "restoswiss", "the-barista-lab", "la-tour-lutry").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			this.numberOfPeopleItem.selectNumberOfPeople4();
 		} else if (List.of("leterminus").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			this.numberOfPeopleItem.selectNumberOfPeople5();
 		} else if (List.of("ponte-vecchio", "vally").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			this.numberOfPeopleItem.selectNumberOfPeople6();
+		} else if (List.of("le-comptoir-de-valerie").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			this.numberOfPeopleItem.selectNumberOfPeople7();
 		} else {
 			this.numberOfPeopleItem.selectNumberOfPeople1();
 		}
@@ -236,6 +258,8 @@ public class BookAReservationImpl {
 			this.selectStartTimeItem.selectStartTime2();
 		} else if (List.of("le-self").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			this.selectStartTimeItem.selectStartTime3();
+		} else if (List.of("le-comptoir-de-valerie", "le-pont-de-brent").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			this.selectStartTimeItem.selectStartTime4(ESTABLISHMENT_SLUG.get().getListStartTime());
 		} else {
 			this.selectStartTimeItem.selectStartTime1(ESTABLISHMENT_SLUG.get().getListStartTime());
 		}
@@ -273,15 +297,6 @@ public class BookAReservationImpl {
 				random.nextInt(1000), random.nextInt(100), random.nextInt(100));
 	}
 
-	private static @NonNull String generateEmail(String firstname, String lastname) {
-		String firstNameWithoutAccents = Normalizer.normalize(firstname, Normalizer.Form.NFD)
-				.replaceAll("\\p{M}", "");
-		String lastNameWithoutAccents = Normalizer.normalize(lastname, Normalizer.Form.NFD)
-				.replaceAll("\\p{M}", "");
-		//		return firstNameWithoutAccents + '.' + lastNameWithoutAccents + "@gmail.com";
-		return firstNameWithoutAccents + '.' + lastNameWithoutAccents + "@outlook.com";
-	}
-
 	private void ensureBookingOptionChecked() {
 		var bookingOption = page.locator("xpath=//*[@id='book-8abc6d28-c42f-493c-9649-608e2ddaa495-1']");
 		if (!"true".equals(bookingOption.getAttribute("aria-checked"))) {
@@ -290,7 +305,7 @@ public class BookAReservationImpl {
 	}
 
 	private void waitForManualHumanVerification() {
-		page.pause();
+		//		page.pause();
 	}
 
 	private void clickConfirmReservation() throws JsonProcessingException {
