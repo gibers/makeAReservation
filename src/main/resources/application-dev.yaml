@@ -11,3 +11,4 @@ clientpicktable:
   save-reservation-url: http://localhost:8080/reservation/saveResa
   list-start-time-url: http://localhost:8080/reservation/listStartTime/{establishmentName}/{date}
   last-used-first-last-name-url: http://localhost:8080/reservation/firstLastName/
+  last-reservation-url: http://localhost:8080/reservation/lastResa

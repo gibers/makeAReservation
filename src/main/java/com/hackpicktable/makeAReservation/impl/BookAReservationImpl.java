@@ -66,6 +66,12 @@ public class BookAReservationImpl {
 	}
 
 	private void fillFormAndSaveResult() {
+		try {
+			Thread.sleep(2000);
+		}
+		catch (InterruptedException e) {
+			throw new RuntimeException(e);
+		}
 		page.locator("xpath=/html/body/div/div[2]/div/div[2]/form")
 				.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.ATTACHED).setTimeout(1000));
 		try {
@@ -261,7 +267,7 @@ public class BookAReservationImpl {
 		} else if (List.of("le-comptoir-de-valerie", "le-pont-de-brent").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			this.selectStartTimeItem.selectStartTime4(ESTABLISHMENT_SLUG.get().getListStartTime());
 		} else {
-			this.selectStartTimeItem.selectStartTime1(ESTABLISHMENT_SLUG.get().getListStartTime());
+			this.selectStartTimeItem.evaluateXpathFromNameText(ESTABLISHMENT_SLUG.get().getListStartTime());
 		}
 	}
 
@@ -305,7 +311,13 @@ public class BookAReservationImpl {
 	}
 
 	private void waitForManualHumanVerification() {
-		//		page.pause();
+		try {
+			Thread.sleep(3000);
+		}
+		catch (InterruptedException e) {
+			throw new RuntimeException(e);
+		}
+//		page.pause();
 	}
 
 	private void clickConfirmReservation() throws JsonProcessingException {

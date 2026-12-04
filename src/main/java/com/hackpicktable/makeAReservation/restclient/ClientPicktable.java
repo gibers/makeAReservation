@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
@@ -21,17 +22,20 @@ public class ClientPicktable {
 	private final String saveReservationUrl;
 	private final String listStartTimeUrl;
 	private final String lastUsedFirstLastNameUrl;
+	private final String lastReservationUrl;
 
 	public ClientPicktable(RestClient.Builder restClientBuilder,
 			@Value("${clientpicktable.next-establishment-url}") String nextEstablishmentUrl,
 			@Value("${clientpicktable.save-reservation-url}") String saveReservationUrl,
 			@Value("${clientpicktable.list-start-time-url}") String listStartTimeUrl,
-			@Value("${clientpicktable.last-used-first-last-name-url}") String lastUsedFirstLastNameUrl) {
+			@Value("${clientpicktable.last-used-first-last-name-url}") String lastUsedFirstLastNameUrl,
+			@Value("${clientpicktable.last-reservation-url}") String lastReservationUrl) {
 		this.restClient = restClientBuilder.build();
 		this.nextEstablishmentUrl = nextEstablishmentUrl;
 		this.saveReservationUrl = saveReservationUrl;
 		this.listStartTimeUrl = listStartTimeUrl;
 		this.lastUsedFirstLastNameUrl = lastUsedFirstLastNameUrl;
+		this.lastReservationUrl = lastReservationUrl;
 	}
 
 	public PreviousReservationDto getNextEstablishment() {
@@ -39,6 +43,15 @@ public class ClientPicktable {
 				.uri(nextEstablishmentUrl)
 				.retrieve()
 				.body(PreviousReservationDto.class);
+	}
+
+	public @NonNull PreviousReservationDto getLastReservation() {
+		PreviousReservationDto body = restClient.get()
+				.uri(lastReservationUrl)
+				.retrieve()
+				.body(PreviousReservationDto.class);
+		assert body != null;
+		return body;
 	}
 
 	public void sendReservationToClientpicktable(ReservationToSaveDto request) {
