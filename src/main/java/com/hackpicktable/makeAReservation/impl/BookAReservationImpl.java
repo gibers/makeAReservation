@@ -22,7 +22,9 @@ import com.hackpicktable.makeAReservation.dtos.ReservationResponseErrorDto;
 import com.hackpicktable.makeAReservation.dtos.ReservationToSaveDto;
 import com.hackpicktable.makeAReservation.impl.soloitem.NumberOfPeopleItem;
 import com.hackpicktable.makeAReservation.impl.soloitem.SelectDateInCalendarItem;
+import com.hackpicktable.makeAReservation.impl.soloitem.SelectPreferencePlacementItem;
 import com.hackpicktable.makeAReservation.impl.soloitem.SelectStartTimeItem;
+import com.hackpicktable.makeAReservation.impl.soloitem.SelectZoneSouhaiteItem;
 import com.hackpicktable.makeAReservation.restclient.ClientPicktable;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
@@ -44,6 +46,8 @@ public class BookAReservationImpl {
 	private final ObjectMapper objectMapper;
 	private final NumberOfPeopleItem numberOfPeopleItem;
 	private final SelectStartTimeItem selectStartTimeItem;
+	private final SelectPreferencePlacementItem selectPreferencePlacementItem;
+	private final SelectZoneSouhaiteItem selectZoneSouhaiteItem;
 	private final ObjectProvider<SelectDateInCalendarItem> selectDateInCalendarItemProvider;
 
 	private static final ScopedValue<ReservationDetails> ESTABLISHMENT_SLUG = ScopedValue.newInstance();
@@ -128,7 +132,7 @@ public class BookAReservationImpl {
 	}
 
 	private void fillTheForm4() throws JsonProcessingException {
-		selectEnInterieurOrEnTerrasse();
+		selectPreferencePlacementHat();
 		selectZonesHat();
 		selectNumberOfPeopleHat();
 		selectDateInCalendarHat();
@@ -139,7 +143,7 @@ public class BookAReservationImpl {
 	}
 
 	private void fillTheForm5() throws JsonProcessingException {
-		selectEnInterieurOrEnTerrasse();
+		selectPreferencePlacementHat();
 		selectNumberOfPeopleHat();
 		selectDateInCalendarHat();
 		selectStartTimeHat();
@@ -160,20 +164,22 @@ public class BookAReservationImpl {
 		}
 	}
 
-	private void selectEnInterieurOrEnTerrasse() {
-		page.locator("xpath=/html/body/div/div[2]/div/div[2]/form/div[2]/div[1]/div/div[2]/label[1]")
-				.click();
+	private void selectPreferencePlacementHat() {
+		if (List.of("leterminus").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			selectPreferencePlacementItem.selectPreferencePlacement();
+		} else {
+			page.locator("xpath=/html/body/div/div[2]/div/div[2]/form/div[2]/div[1]/div/div[2]/label[1]")
+					.click();
+		}
 	}
 
 	private void selectZonesHat() {
 		if (List.of("leterminus").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
-			page.locator("xpath=/html/body/div/div[2]/div/div[2]/form/div[2]/div[2]/div/div[2]/button[2]")
-					.click();
+			selectZoneSouhaiteItem.selectZoneSouhaite();
 		} else {
 			page.locator("xpath=/html/body/div/div[2]/div/div[2]/form/div[2]/div[1]/div/div[2]/button[1]")
 					.click();
 		}
-
 	}
 
 	private void sendToClientPicktable() {
@@ -210,10 +216,12 @@ public class BookAReservationImpl {
 		if (List.of("citios", "chez-seb", "le-self", "ponte-vecchio", "vally", "vignier", "le-comptoir-de-valerie")
 				.contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			selectDateInCalendarItem.selectDateInCalendar1();
-		} else if (List.of("dalpazzo", "hotel-cailler", "leterminus", "poste-ropraz", "restoswiss", "the-barista-lab", "zao-cafe", "la-tour"
+		} else if (List.of("dalpazzo", "hotel-cailler", "poste-ropraz", "restoswiss", "the-barista-lab", "zao-cafe", "la-tour"
 						+ "-lutry", "le-pont-de-brent")
 				.contains(ESTABLISHMENT_SLUG.get().getSlug())) {
 			selectDateInCalendarItem.selectDateInCalendar2();
+		} else if (List.of("leterminus").contains(ESTABLISHMENT_SLUG.get().getSlug())) {
+			selectDateInCalendarItem.selectDateInCalendar3();
 		}
 		checkAvailableTableForThatDate();
 		modifyListStartTimeInScopedValue(selectDateInCalendarItem.getDateReservation());
@@ -311,13 +319,13 @@ public class BookAReservationImpl {
 	}
 
 	private void waitForManualHumanVerification() {
-		try {
-			Thread.sleep(3000);
-		}
-		catch (InterruptedException e) {
-			throw new RuntimeException(e);
-		}
-//		page.pause();
+//		try {
+//			Thread.sleep(3000);
+//		}
+//		catch (InterruptedException e) {
+//			throw new RuntimeException(e);
+//		}
+		page.pause();
 	}
 
 	private void clickConfirmReservation() throws JsonProcessingException {
@@ -334,13 +342,14 @@ public class BookAReservationImpl {
 		log.debug("POST response status: {}", response.status());
 		log.debug("POST response body: {}", response.text());
 		try {
-			setReservationResponseInScopedValue(reservationRequestDto, response);
+			setReservationResponseInScopedValue(response);
+			ESTABLISHMENT_SLUG.get().setReservationRequestDto(reservationRequestDto);
 		} catch (JsonProcessingException exception) {
 			throw new IllegalStateException("Could not deserialize reservation response JSON", exception);
 		}
 	}
 
-	private void setReservationResponseInScopedValue(ReservationRequestDto reservationRequestDto, Response response) throws JsonProcessingException {
+	private void setReservationResponseInScopedValue(Response response) throws JsonProcessingException {
 		ReservationResponseDto reservationResponseDto = null;
 		ReservationResponseErrorDto reservationResponseErrorDto = null;
 		try {
@@ -348,26 +357,25 @@ public class BookAReservationImpl {
 		} catch (UnrecognizedPropertyException exception) {
 			reservationResponseErrorDto = objectMapper.readValue(response.text(), ReservationResponseErrorDto.class);
 		}
-		reservationResponseDto = buildReservationResponseDto(reservationResponseDto, reservationResponseErrorDto, response);
+		reservationResponseDto = buildReservationResponseDto(reservationResponseDto, reservationResponseErrorDto, response.status());
 		log.debug("POST response body after transformation: {} {}", reservationResponseDto, reservationResponseErrorDto);
 
 		ESTABLISHMENT_SLUG.get().setReservationResponseDto(reservationResponseDto);
-		ESTABLISHMENT_SLUG.get().setReservationRequestDto(reservationRequestDto);
 	}
 
 	private ReservationResponseDto buildReservationResponseDto(ReservationResponseDto reservationResponseDto,
-			ReservationResponseErrorDto reservationResponseErrorDto, Response response) {
+			ReservationResponseErrorDto reservationResponseErrorDto, int responseStatus) {
 		if (reservationResponseDto != null) {
 			if (reservationResponseDto.getReservation() == null) {
 				reservationResponseDto.setHttpStatus(400);
 				reservationResponseDto.setSuccess(false);
 			} else {
-				reservationResponseDto.setHttpStatus(response.status());
+				reservationResponseDto.setHttpStatus(responseStatus);
 			}
 			return reservationResponseDto;
 		}
 		return ReservationResponseDto.builder()
-				.httpStatus(response.status())
+				.httpStatus(responseStatus)
 				.success(false)
 				.errorMessage(reservationResponseErrorDto.getError())
 				.build();

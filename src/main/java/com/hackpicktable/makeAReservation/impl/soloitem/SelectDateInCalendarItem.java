@@ -7,6 +7,7 @@ import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
+import com.hackpicktable.makeAReservation.utils.GetXPathFromText;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.WaitForSelectorState;
@@ -22,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 public class SelectDateInCalendarItem {
 
 	private final Page page;
+	private final String ITEM_TITLE = "Choisissez une date";
 	@Getter
 	private LocalDate dateReservation;
 
@@ -34,10 +36,25 @@ public class SelectDateInCalendarItem {
 
 	// ----------------------------------------------------
 
+	/** TODO: en cas de plantage, utiliser {@link #selectDateInCalendar3()}. */
 	public void selectDateInCalendar2() {
 		String xpathRef = "/html/body/div/div[2]/div/div[2]/form/div[3]/div[2]/div/div/table/tbody";
 		commonLogic(xpathRef);
 	}
+
+	public void selectDateInCalendar3() {
+		final String xpathRef = computeXPathFromElementTitle("/div[2]/div/div/table/tbody");
+		commonLogic(xpathRef);
+	}
+
+	private String computeXPathFromElementTitle(String suffixe) {
+		String truncatedXPath = GetXPathFromText.getTruncatedXPath(page, ITEM_TITLE);
+		log.debug("Truncated XPath: {}", truncatedXPath);
+		String finalXPath = truncatedXPath + suffixe;
+		log.debug("Final XPath: {}", finalXPath);
+		return finalXPath;
+	}
+
 
 	// ----------------------------------------------------
 

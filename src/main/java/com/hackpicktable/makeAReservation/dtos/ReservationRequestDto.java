@@ -25,6 +25,9 @@ public class ReservationRequestDto {
 	@JsonProperty("turnstileToken")
 	private String turnstileToken;
 
+	@JsonProperty("turnstileDetail")
+	private String turnstileDetail;
+
 	@JsonProperty("formElapsedMs")
 	private Long formElapsedMs;
 

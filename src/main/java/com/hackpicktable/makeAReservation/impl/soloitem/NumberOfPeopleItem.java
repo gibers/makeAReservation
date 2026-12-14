@@ -75,7 +75,7 @@ public class NumberOfPeopleItem {
 
 	public void selectNumberOfPeople5() {
 		for (Integer capacity : listCapacityOrder) {
-			var button = page.locator("xpath=/html/body/div/div[2]/div/div[2]/form/div[2]/div[3]/div/button["
+			var button = page.locator("xpath=/html/body/div/div[2]/div/div[2]/form/div/div[3]/div/button["
 					+ capacity + "]");
 			if (button.count() > 0 && button.isEnabled()) {
 				button.first().click();
